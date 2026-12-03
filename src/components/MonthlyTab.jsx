@@ -1,6 +1,22 @@
 import { useState, useMemo } from 'react';
 import { formatDate, buildCategoryIcons } from '../utils';
 
+const OUTPUT_FIELDS = [
+    { key: 'place', label: '📍 場所' },
+    { key: 'count', label: '👥 人数' },
+    { key: 'note', label: '📝 メモ' },
+];
+
+const DEFAULT_DISCORD_OPTIONS = { place: false, count: false, note: true };
+
+function formatActivity(record, options) {
+    let line = record.content;
+    if (options.place && record.place) line += `（${record.place}）`;
+    if (options.count && record.count) line += ` 👥${record.count}名`;
+    if (options.note && record.note) line += ` ※${record.note}`;
+    return line;
+}
+
 function MonthlyTab({ records, categories }) {
     const [currentMonth, setCurrentMonth] = useState(new Date());
     const [toastMsg, setToastMsg] = useState('');
@@ -16,8 +32,8 @@ function MonthlyTab({ records, categories }) {
     const [discordOptions, setDiscordOptions] = useState(() => {
         try {
             const saved = localStorage.getItem('discord_output_options');
-            return saved ? JSON.parse(saved) : { note: true };
-        } catch { return { note: true }; }
+            return saved ? { ...DEFAULT_DISCORD_OPTIONS, ...JSON.parse(saved) } : DEFAULT_DISCORD_OPTIONS;
+        } catch { return DEFAULT_DISCORD_OPTIONS; }
     });
 
     const categoryIcons = buildCategoryIcons(categories);
@@ -77,15 +93,7 @@ function MonthlyTab({ records, categories }) {
             // 報告書フォーマット（outputOptionsで制御）
             let content = '';
             if (dayRecs.length > 0) {
-                content = dayRecs.map(r => {
-                    let line = r.content;
-                    if (outputOptions.place && r.place) line += `（${r.place}）`;
-                    const extras = [];
-                    if (outputOptions.count && r.count) extras.push(`👥${r.count}名`);
-                    if (outputOptions.note && r.note) extras.push(`※${r.note}`);
-                    if (extras.length > 0) line += ` ${extras.join(' ')}`;
-                    return line;
-                }).join('、');
+                content = dayRecs.map(r => formatActivity(r, outputOptions)).join('、');
             }
             exportLines.push(content);
 
@@ -93,9 +101,7 @@ function MonthlyTab({ records, categories }) {
             discordLines.push(`**${dateHeader}**`);
             if (dayRecs.length > 0) {
                 dayRecs.forEach(r => {
-                    let line = `> ・${r.content}`;
-                    if (discordOptions.note && r.note) line += ` ※${r.note}`;
-                    discordLines.push(line);
+                    discordLines.push(`> ・${formatActivity(r, discordOptions)}`);
                 });
             }
             discordLines.push('');
@@ -274,11 +280,12 @@ function MonthlyTab({ records, categories }) {
                         })()}
                         {/* 表示項目ボタン（Discordモード） */}
                         {previewMode === 'discord' && (() => {
-                            const checkedCount = Object.values(discordOptions).filter(Boolean).length;
-                            const totalCount = Object.keys(discordOptions).length;
+                            const checkedCount = OUTPUT_FIELDS.filter(({ key }) => discordOptions[key]).length;
+                            const totalCount = OUTPUT_FIELDS.length;
                             const allChecked = checkedCount === totalCount;
                             return (
                                 <button
+                                    aria-expanded={showDiscordOptions}
                                     onClick={() => setShowDiscordOptions(v => !v)}
                                     style={{
                                         padding: '4px 8px', fontSize: '11px', borderRadius: '4px',
@@ -335,11 +342,7 @@ function MonthlyTab({ records, categories }) {
                         padding: '10px 12px', background: '#f8f8f8',
                         borderRadius: '8px', marginBottom: '10px', fontSize: '13px'
                     }}>
-                        {[
-                            { key: 'place', label: '📍 場所' },
-                            { key: 'count', label: '👥 人数' },
-                            { key: 'note', label: '📝 メモ' },
-                        ].map(({ key, label }) => {
+                        {OUTPUT_FIELDS.map(({ key, label }) => {
                             const isOn = outputOptions[key];
                             return (
                                 <button
@@ -373,13 +376,12 @@ function MonthlyTab({ records, categories }) {
                         padding: '10px 12px', background: '#f0f1ff',
                         borderRadius: '8px', marginBottom: '10px', fontSize: '13px'
                     }}>
-                        {[
-                            { key: 'note', label: '📝 メモ' },
-                        ].map(({ key, label }) => {
+                        {OUTPUT_FIELDS.map(({ key, label }) => {
                             const isOn = discordOptions[key];
                             return (
                                 <button
                                     key={key}
+                                    aria-pressed={Boolean(isOn)}
                                     onClick={() => toggleDiscordOption(key)}
                                     style={{
                                         padding: '5px 12px',
